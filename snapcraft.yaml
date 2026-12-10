@@ -1,0 +1,35 @@
+apps:
+  ulostfiles:
+    command: 'bin/ulostfiles'
+    plugs:
+      - 'home'
+      - 'network'
+      - 'network-bind'
+base: 'core24'
+confinement: 'strict'
+contact: 'https://github.com/Tatsh/ulostfiles/issues'
+description: 'Find files in your home directory that are unlikely to be used any-more.'
+donation: 'https://buymeacoffee.com/Tatsh'
+grade: 'stable'
+issues: 'https://github.com/Tatsh/ulostfiles/issues'
+license: 'MIT'
+name: 'ulostfiles'
+parts:
+  ulostfiles:
+    build-packages: []
+    plugin: 'python'
+    python-packages:
+      - '.'
+    source: 'https://github.com/Tatsh/ulostfiles.git'
+    source-tag: 'v0.0.0'
+    stage-packages: []
+platforms:
+  amd64:
+    build-on: 'amd64'
+  arm64:
+    build-on: 'arm64'
+source-code: 'https://github.com/Tatsh/ulostfiles'
+summary: 'Find files in your home directory that are unlikely to be used any-more.'
+title: 'ulostfiles'
+version: '0.0.0'
+website: 'https://tatsh.github.io/ulostfiles/'
