@@ -50,6 +50,7 @@ def _names(files: Iterable[str] = (), programs: Iterable[str] = ()) -> Installed
     ('org.mozilla.firefox', {'org.mozilla.firefox', 'firefox'}),
     ('lib', set()),
     ('src', set()),
+    ('.-_', {'-_'}),
 ])
 def test_match_keys(name: str, expected: set[str]) -> None:
     assert match_keys(name) == expected
