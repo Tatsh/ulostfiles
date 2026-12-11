@@ -22,6 +22,7 @@ local utils = import 'utils.libjsonnet';
       intersphinx_mapping+: {
         click: ['https://click.palletsprojects.com/en/latest/', null],
         platformdirs: ['https://platformdirs.readthedocs.io/en/latest/', null],
+        tomlkit: ['https://tomlkit.readthedocs.io/en/latest/', null],
         'typing-extensions': ['https://typing-extensions.readthedocs.io/en/latest/', null],
       },
     },
@@ -35,6 +36,7 @@ local utils = import 'utils.libjsonnet';
       poetry+: {
         dependencies+: {
           platformdirs: utils.latestPypiPackageVersionCaret('platformdirs'),
+          tomlkit: utils.latestPypiPackageVersionCaret('tomlkit'),
         },
       },
     },

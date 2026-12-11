@@ -11,7 +11,7 @@ import pytest
 
 from ulostfiles.main import main
 from ulostfiles.platforms import LinuxPlatform
-from ulostfiles.utils import InstalledNames, LostFile, UnsupportedPlatform
+from ulostfiles.utils import InstalledNames, LostFile, UnsupportedPlatform, load_config
 
 if TYPE_CHECKING:
     from click.testing import CliRunner
@@ -147,3 +147,119 @@ def test_main_sort(runner: CliRunner, mocker: MockerFixture, home: Path, args: t
     else:
         paths = [line.split('\t')[-1] for line in result.stdout.splitlines()]
     assert paths == expected
+
+
+@pytest.mark.parametrize('args', [(), ('scan',), ('--sort',)])
+def test_main_default_scan(runner: CliRunner, mocker: MockerFixture, home: Path,
+                           args: tuple[str, ...]) -> None:
+    mocker.patch('ulostfiles.main.get_package_databases', return_value=())
+    mocker.patch('ulostfiles.main.get_installed_names')
+    find = mocker.patch('ulostfiles.main.find_lost_files',
+                        return_value=iter((LostFile(home / '.x', 'stale', 'd'),)))
+    result = runner.invoke(main, args)
+    assert result.exit_code == 0
+    assert result.stdout == f'{home}/.x\n'
+    find.assert_called_once()
+
+
+@pytest.mark.parametrize('flag', ['-h', '--help'])
+def test_main_help(runner: CliRunner, flag: str) -> None:
+    result = runner.invoke(main, (flag,))
+    assert result.exit_code == 0
+    assert 'config' in result.stdout
+    assert 'scan' in result.stdout
+
+
+def test_main_unknown_command(runner: CliRunner, mocker: MockerFixture) -> None:
+    find = mocker.patch('ulostfiles.main.find_lost_files')
+    result = runner.invoke(main, ('missing',))
+    assert result.exit_code == 2
+    assert 'unexpected extra argument (missing)' in result.stderr
+    find.assert_not_called()
+
+
+def test_config_round_trip(runner: CliRunner, home: Path) -> None:
+    config = home / 'config.toml'
+    base = ('config', '-c', str(config))
+    assert runner.invoke(main, (*base, 'add-alias', 'org.kde.*', 'foo')).exit_code == 0
+    assert runner.invoke(main, (*base, 'add-ignore', '~/dev*')).exit_code == 0
+    assert load_config(config) == {'aliases': {'org.kde.*': ['foo']}, 'ignore': ['dev*']}
+
+
+def test_config_ignore(runner: CliRunner, home: Path) -> None:
+    config = home / 'sub' / 'config.toml'
+    base = ('config', '-c', str(config))
+    result = runner.invoke(main, (*base, 'add-ignore', '~/dev*', './.cache//ruff/', f'{home}/dev*'))
+    assert result.exit_code == 0
+    assert config.read_text() == 'ignore = [".cache/ruff", "dev*"]\n'
+    config.write_text('ignore = ["~/comfy", ".cache/ruff", "dev*", "/opt/x"]\n')
+    result = runner.invoke(main, (*base, 'add-ignore', '.cache/mypy', f'{home}/comfy', '~/*x*'))
+    assert config.read_text() == (
+        'ignore = ["*x*", ".cache/mypy", ".cache/ruff", "/opt/x", "dev*", "~/comfy"]\n')
+    result = runner.invoke(
+        main, (*base, 'remove-ignore', f'{home}/.cache/ruff', '~/dev*', 'comfy/', 'nope'))
+    assert result.exit_code == 0
+    assert result.stderr == 'Ignore pattern `nope` is not in the configuration.\n'
+    assert config.read_text() == 'ignore = ["*x*", ".cache/mypy", "/opt/x"]\n'
+    result = runner.invoke(main, (*base, 'remove-ignore', '*x*', '.cache/mypy'))
+    assert result.exit_code == 0
+    assert config.read_text() == 'ignore = ["/opt/x"]\n'
+    result = runner.invoke(main, (*base, 'remove-ignore', '.cache/mypy'))
+    assert result.exit_code == 0
+    assert 'not in the configuration' in result.stderr
+    config.write_text('ignore = ["~/a"]\n')
+    result = runner.invoke(main, (*base, 'remove-ignore', 'a'))
+    assert result.exit_code == 0
+    assert not config.read_text()
+    result = runner.invoke(main, (*base, 'remove-ignore', 'a'))
+    assert result.exit_code == 0
+    assert result.stderr == 'Ignore pattern `a` is not in the configuration.\n'
+    result = runner.invoke(main, (*base, 'add-ignore'))
+    assert result.exit_code == 2
+
+
+@pytest.mark.parametrize('command', ['add-ignore', 'remove-ignore'])
+@pytest.mark.parametrize('pattern', ['/opt/x', '~/../x', '../x'])
+def test_config_ignore_outside_home(runner: CliRunner, home: Path, command: str,
+                                    pattern: str) -> None:
+    config = home / 'config.toml'
+    result = runner.invoke(main, ('config', '-c', str(config), command, '.a', pattern))
+    assert result.exit_code == 2
+    assert f'These patterns are outside the home directory: {pattern}.' in result.stderr
+    assert not config.exists()
+
+
+def test_config_alias(runner: CliRunner, home: Path) -> None:
+    (config := home / 'config.toml').write_text('# Mine.\n[aliases]\n# Retain.\nfoo = ["bar"]\n')
+    base = ('config', '-c', str(config))
+    result = runner.invoke(main, (*base, 'add-alias', 'foo', 'baz', 'bar'))
+    assert result.exit_code == 0
+    result = runner.invoke(main, (*base, 'add-alias', 'x*', 'y'))
+    assert config.read_text() == ('# Mine.\n[aliases]\n# Retain.\nfoo = ["bar", "baz"]\n'
+                                  '"x*" = ["y"]\n')
+    result = runner.invoke(main, (*base, 'add-ignore', '.a'))
+    assert config.read_text().startswith('# Mine.\nignore = [".a"]\n')
+    result = runner.invoke(main, (*base, 'remove-alias', 'foo', 'zz'))
+    assert result.exit_code == 0
+    assert result.stderr == 'Alias `zz` is not in the configuration.\n'
+    result = runner.invoke(main, (*base, 'remove-alias', 'x*'))
+    assert result.exit_code == 0
+    assert 'aliases' not in config.read_text()
+    (empty := home / 'empty.toml').write_text('')
+    result = runner.invoke(main, ('config', '-c', str(empty), 'add-alias', 'a', 'b'))
+    assert empty.read_text() == '[aliases]\na = ["b"]\n'
+    result = runner.invoke(main, ('config', '-c', str(empty), 'remove-alias', 'zz', 'a'))
+    assert not empty.read_text()
+    result = runner.invoke(main, ('config', '-c', str(empty), 'remove-alias', 'a'))
+    assert result.exit_code == 0
+
+
+@pytest.mark.parametrize(('args', 'expected'), [((), True), (('--no-default-ignore',), False)])
+def test_main_no_default_ignore(runner: CliRunner, mocker: MockerFixture, home: Path,
+                                args: tuple[str, ...], *, expected: bool) -> None:
+    mocker.patch('ulostfiles.main.get_package_databases', return_value=())
+    mocker.patch('ulostfiles.main.get_installed_names')
+    find = mocker.patch('ulostfiles.main.find_lost_files', return_value=())
+    result = runner.invoke(main, ('-c', str(home / 'missing.toml'), *args))
+    assert result.exit_code == 0
+    assert find.call_args.kwargs['default_ignore'] is expected

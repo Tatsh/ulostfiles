@@ -40,8 +40,18 @@ pip install ulostfiles
 
 ## Usage
 
-Add `-d` to show debug logs.
+`ulostfiles` runs `scan` when no command is given. Add `-d` to show debug logs.
 
 ```shell
 ulostfiles
+ulostfiles scan --json --sort
+```
+
+Edit the configuration file with `config`. Each command takes one or more glob patterns.
+
+```shell
+ulostfiles config add-ignore '~/dev*' .cache/ruff
+ulostfiles config remove-ignore .cache/ruff
+ulostfiles config add-alias 'kcm*' plasma-desktop systemsettings
+ulostfiles config remove-alias 'kcm*'
 ```

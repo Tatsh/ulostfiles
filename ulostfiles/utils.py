@@ -11,18 +11,23 @@ import re
 import string
 import tomllib
 
+import tomlkit
+
 from .platforms import LinuxPlatform, PortageDatabase
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator, Mapping
     from datetime import datetime
 
+    from tomlkit import TOMLDocument
+
     from .platforms import PackageDatabase, Platform
     from .typing import Config, Reason
 
 __all__ = ('DEFAULT_ALIASES', 'PACKAGE_DATABASES', 'PLATFORMS', 'InstalledNames', 'LostFile',
            'UnsupportedPlatform', 'find_lost_files', 'get_installed_names', 'get_package_databases',
-           'get_platform', 'is_stale', 'load_config', 'match_keys')
+           'get_platform', 'is_stale', 'load_config', 'load_config_document', 'match_keys',
+           'save_config', 'simplify_pattern')
 
 log = logging.getLogger(__name__)
 
@@ -42,8 +47,10 @@ DEFAULT_ALIASES: dict[str, tuple[str, ...]] = {
     'kuriikwsfilterrc': ('kio',),
     'kxkbrc': ('plasma-desktop',),
     'lo_kde5filepickerrc': ('libreoffice',),
+    'megarc': ('megatools',),
     'mozilla': ('firefox', 'seamonkey', 'thunderbird'),
     'net': ('dotnet',),
+    'nuget': ('dotnet-sdk',),
     'org.kde.*': ('plasmashell',),
     'pgpass': ('postgresql',),
     'pki': ('chromium', 'google-chrome', 'nss'),
@@ -314,6 +321,41 @@ def is_stale(path: Path, cutoff: float) -> bool:
     return _find_recent(path, cutoff) is None
 
 
+def load_config_document(path: Path) -> TOMLDocument:
+    """
+    Load the user configuration file for editing, preserving comments and formatting.
+
+    Parameters
+    ----------
+    path : Path
+        TOML file. A missing file is treated as empty.
+
+    Returns
+    -------
+    TOMLDocument
+        Document to modify and pass to :py:func:`save_config`.
+    """
+    try:
+        return tomlkit.parse(path.read_text(encoding='utf-8'))
+    except FileNotFoundError:
+        return tomlkit.document()
+
+
+def save_config(path: Path, doc: TOMLDocument) -> None:
+    """
+    Write the user configuration file, creating its parent directories.
+
+    Parameters
+    ----------
+    path : Path
+        TOML file.
+    doc : TOMLDocument
+        Document from :py:func:`load_config_document`.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(tomlkit.dumps(doc), encoding='utf-8')
+
+
 def load_config(path: Path) -> Config:
     """
     Load the user configuration file.
@@ -339,12 +381,38 @@ def _report(path: Path, reason: Reason, detail: str) -> LostFile:
     return LostFile(path, reason, detail)
 
 
+def simplify_pattern(pattern: str, home: Path) -> str:
+    """
+    Get the simplest equivalent form of an ignore pattern.
+
+    Patterns under the home directory become relative to it. Redundant separators, ``.``
+    components, and trailing slashes are removed.
+
+    Parameters
+    ----------
+    pattern : str
+        Glob pattern such as ``~/dev*``, ``/home/user/.cache/ruff/``, or ``./.cache//ruff``.
+    home : Path
+        Home directory.
+
+    Returns
+    -------
+    str
+        Simplified pattern such as ``dev*`` or ``.cache/ruff``.
+    """
+    if pattern == '~' or pattern.startswith('~/'):
+        pattern = f'{home.as_posix()}{pattern[1:]}'
+    path = PurePath(pattern)
+    return (path.relative_to(home) if path.is_relative_to(home) else path).as_posix()
+
+
 def find_lost_files(platform: Platform,
                     names: InstalledNames,
                     *,
                     aliases: Mapping[str, Iterable[str]] | None = None,
                     ignore: Iterable[str] = (),
-                    cutoff: datetime | None = None) -> Iterator[LostFile]:
+                    cutoff: datetime | None = None,
+                    default_ignore: bool = True) -> Iterator[LostFile]:
     """
     Find entries in the home directory that are likely unused.
 
@@ -364,6 +432,9 @@ def find_lost_files(platform: Platform,
     cutoff : datetime | None
         Report an entry of an installed program when it was neither accessed nor modified since
         this time. ``None`` disables the check.
+    default_ignore : bool
+        Skip entries the platform defines, such as ``~/.profile`` and Documents. When ``False``,
+        only ``ignore`` patterns are skipped.
 
     Yields
     ------
@@ -376,7 +447,7 @@ def find_lost_files(platform: Platform,
     if cutoff is not None:
         cutoff_text = cutoff.isoformat(sep=' ', timespec='minutes')
         log.debug('Stale cutoff is %s.', cutoff_text)
-    for path in platform.iter_candidates():
+    for path in platform.iter_candidates(default_ignore=default_ignore):
         relative = (path.relative_to(home) if path.is_relative_to(home) else path).as_posix()
         if pattern := next(
             (p for p in ignore

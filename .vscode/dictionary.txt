@@ -101,6 +101,8 @@ libsonnet
 linters
 lostfiles
 manylinux
+megarc
+megatools
 metainfo
 mimeapps
 mktemp
@@ -179,10 +181,12 @@ startupconfig
 staterc
 statusline
 syft
+systemsettings
 tatsh
 testpaths
 timespec
 tnfoview
+tomlkit
 tomllib
 tomlq
 tonumber

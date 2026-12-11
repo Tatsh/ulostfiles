@@ -126,9 +126,15 @@ class Platform(ABC):
             ``True`` if supported.
         """
 
-    def iter_candidates(self) -> Iterator[Path]:
+    def iter_candidates(self, *, default_ignore: bool = True) -> Iterator[Path]:
         """
         Iterate entries that belong to an application.
+
+        Parameters
+        ----------
+        default_ignore : bool
+            Skip :py:attr:`standard_entries` and :py:meth:`excluded_paths`. Candidate
+            directories and their parents are always skipped.
 
         Yields
         ------
@@ -136,12 +142,14 @@ class Platform(ABC):
             Candidate entry.
         """
         dirs = self.candidate_dirs()
-        skip = {*dirs.values(), *self.excluded_paths()}
+        skip = {*dirs.values(), *(p for d in dirs.values() for p in d.parents)}
+        if default_ignore:
+            skip.update(self.excluded_paths())
         for kind, directory in dirs.items():
+            patterns = self.standard_entries.get(kind, ()) if default_ignore else ()
             with contextlib.suppress(OSError):
                 for entry in sorted(directory.iterdir()):
-                    if entry not in skip and not any(
-                            fnmatch(entry.name, p) for p in self.standard_entries.get(kind, ())):
+                    if entry not in skip and not any(fnmatch(entry.name, p) for p in patterns):
                         yield entry
 
     @abstractmethod

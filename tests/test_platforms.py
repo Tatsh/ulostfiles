@@ -70,6 +70,19 @@ def test_linux_iter_candidates(home: Path) -> None:
     ]
 
 
+def test_linux_iter_candidates_no_default_ignore(home: Path) -> None:
+    for rel in ('.foo', 'Videos', '.profile', '.config/autostart', '.local/share/icons',
+                '.local/state/x', '.var/app/org.x.Y', '.cache/thumbnails'):
+        (home / rel).mkdir(parents=True)
+    assert [
+        p.relative_to(home).as_posix()
+        for p in LinuxPlatform(home, {}).iter_candidates(default_ignore=False)
+    ] == [
+        '.cache/thumbnails', '.config/autostart', '.local/share/icons', '.var/app/org.x.Y', '.foo',
+        '.profile', 'Videos', '.local/state/x'
+    ]
+
+
 def test_linux_has_atime(home: Path) -> None:
     platform = LinuxPlatform(home, {})
     platform.mounts = home / 'mounts'

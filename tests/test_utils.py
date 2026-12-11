@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import TYPE_CHECKING
 import logging
 import os
@@ -19,11 +20,11 @@ from ulostfiles.utils import (
     is_stale,
     load_config,
     match_keys,
+    simplify_pattern,
 )
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
-    from pathlib import Path
 
 OLD = time.time() - 1000 * 86400
 
@@ -54,6 +55,21 @@ def _names(files: Iterable[str] = (), programs: Iterable[str] = ()) -> Installed
 ])
 def test_match_keys(name: str, expected: set[str]) -> None:
     assert match_keys(name) == expected
+
+
+@pytest.mark.parametrize(('pattern', 'expected'), [
+    ('~/dev*', 'dev*'),
+    ('/HOME/.cache/ruff/', '.cache/ruff'),
+    ('./.cache//ruff', '.cache/ruff'),
+    ('dev*', 'dev*'),
+    ('~', '.'),
+    ('~user/x', '~user/x'),
+    ('/opt//x/', '/opt/x'),
+    ('/HOMEx/y', '/HOMEx/y'),
+])
+def test_simplify_pattern(pattern: str, expected: str) -> None:
+    assert simplify_pattern(pattern.replace('/HOME', '/home/u'),
+                            Path('/home/u')) == expected.replace('/HOME', '/home/u')
 
 
 def test_get_platform(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -147,8 +163,14 @@ def test_find_lost_files(home: Path) -> None:
             ] == ['.dangling', '.gnuradio', '.mozilla', '.oldapp', '.steam']
 
 
-@pytest.mark.parametrize('pattern', ['~/dev*', 'dev*', '/HOME/dev*'])
-def test_find_lost_files_ignore_globs(home: Path, pattern: str) -> None:
+@pytest.mark.parametrize(('pattern', 'expected'), [
+    ('~/dev*', ['.config/dev-tool', 'comfy']),
+    ('dev*', ['.config/dev-tool', 'comfy']),
+    ('/HOME/dev*', ['.config/dev-tool', 'comfy']),
+    ('*dev*', ['comfy']),
+    ('~/*dev*', ['comfy']),
+])
+def test_find_lost_files_ignore_globs(home: Path, pattern: str, expected: list[str]) -> None:
     for rel in ('dev', 'dev-done', 'dev-paused', 'devious', 'comfy', '.config/dev-tool'):
         (home / rel).mkdir(parents=True)
     names = _names()
@@ -156,7 +178,7 @@ def test_find_lost_files_ignore_globs(home: Path, pattern: str) -> None:
     assert [
         p.relative_to(home).as_posix()
         for p, *_ in find_lost_files(LinuxPlatform(home, {}), names, ignore=ignore)
-    ] == ['.config/dev-tool', 'comfy']
+    ] == expected
 
 
 def test_find_lost_files_debug_log(home: Path, caplog: pytest.LogCaptureFixture) -> None:
@@ -220,3 +242,28 @@ def test_find_lost_files_application_names(home: Path,
     assert [p.relative_to(home).as_posix() for p, *_ in find_lost_files(platform, names)] == [
         '.cache/tatsh-overlay-audit', '.config/Tatsh NFO Viewrrc'
     ]
+
+
+@pytest.mark.parametrize(('name', 'files', 'expected'), [
+    ('.megarc', ('megatools',), []),
+    ('.megarc', (), ['.megarc']),
+    ('.nuget', ('dotnet-sdk',), []),
+    ('.nuget', (), ['.nuget']),
+])
+def test_find_lost_files_default_aliases(home: Path, name: str, files: tuple[str, ...],
+                                         expected: list[str]) -> None:
+    (home / name).touch()
+    assert [p.name
+            for p, *_ in find_lost_files(LinuxPlatform(home, {}), _names(files=files))] == expected
+
+
+@pytest.mark.parametrize(('default_ignore', 'expected'), [(True, ['.foo']),
+                                                          (False, ['.foo', '.profile'])])
+def test_find_lost_files_default_ignore(home: Path, *, default_ignore: bool,
+                                        expected: list[str]) -> None:
+    for name in ('.foo', '.profile', '.ignored'):
+        (home / name).mkdir()
+    assert [
+        p.name for p, *_ in find_lost_files(
+            LinuxPlatform(home, {}), _names(), default_ignore=default_ignore, ignore=('.ignored',))
+    ] == expected
