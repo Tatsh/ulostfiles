@@ -16,7 +16,7 @@ import click
 import platformdirs
 import tomlkit
 
-from .typing import Reason
+from .typing import Config, Reason
 from .utils import (
     DEFAULT_ALIASES,
     UnsupportedPlatform,
@@ -79,6 +79,10 @@ def main() -> None:
     help=('Do not skip entries defined by the platform, such as ~/.profile and ~/Documents. '
           'Only patterns in the configuration file ignore list are skipped.'),
     is_flag=True)
+@click.option('--no-config',
+              help=('Ignore the configuration file and use only the built-in ignore list and '
+                    'aliases.'),
+              is_flag=True)
 @click.option('--json',
               'output_format',
               flag_value='json',
@@ -93,19 +97,26 @@ def main() -> None:
                     'local date or time. Overrides --max-age.'),
               metavar='DATE',
               type=click.DateTime())
-@click.option('--sort', 'sort_', help='Sort results by path.', is_flag=True)
+@click.option('-S', '--sort', 'sort_', help='Sort results by path.', is_flag=True)
 def scan(config_path: Path,
          max_age: int,
          since: datetime | None,
          output_format: Literal['csv', 'json'] | None,
          *,
          debug: bool = False,
+         no_config: bool = False,
          no_default_ignore: bool = False,
          reasons: bool = False,
          sort_: bool = False) -> None:
     """List files in your home directory that are unlikely to be used any more."""  # ruff: ignore[docstring-missing-exception]
     setup_logging(debug=debug, loggers={'ulostfiles': {}})
-    config = load_config(config_path)
+    config: Config = {} if no_config else load_config(config_path)
+    if no_default_ignore and not config.get('ignore'):
+        click.echo(
+            'There are zero conditions to work with. The built-in ignore list is disabled and no '
+            'ignore patterns are configured.',
+            err=True)
+        raise click.exceptions.Exit(1)
     try:
         platform = get_platform(Path.home())
     except UnsupportedPlatform as e:

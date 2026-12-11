@@ -11,7 +11,13 @@ import pytest
 
 from ulostfiles.main import main
 from ulostfiles.platforms import LinuxPlatform
-from ulostfiles.utils import InstalledNames, LostFile, UnsupportedPlatform, load_config
+from ulostfiles.utils import (
+    DEFAULT_ALIASES,
+    InstalledNames,
+    LostFile,
+    UnsupportedPlatform,
+    load_config,
+)
 
 if TYPE_CHECKING:
     from click.testing import CliRunner
@@ -125,7 +131,7 @@ def test_main_csv_and_json(runner: CliRunner, mocker: MockerFixture, home: Path)
 
 @pytest.mark.parametrize(('args', 'expected'), [
     (('--sort',), ['/h/.cache/b', '/h/.cache/x/y', '/h/.cache-a', '/h/b']),
-    (('--sort', '-r'), ['/h/.cache/b', '/h/.cache/x/y', '/h/.cache-a', '/h/b']),
+    (('-S', '-r'), ['/h/.cache/b', '/h/.cache/x/y', '/h/.cache-a', '/h/b']),
     (('--sort', '--csv'), ['/h/.cache/b', '/h/.cache/x/y', '/h/.cache-a', '/h/b']),
     (('--sort', '--json'), ['/h/.cache/b', '/h/.cache/x/y', '/h/.cache-a', '/h/b']),
     ((), ['/h/b', '/h/.cache-a', '/h/.cache/x/y', '/h/.cache/b']),
@@ -260,6 +266,47 @@ def test_main_no_default_ignore(runner: CliRunner, mocker: MockerFixture, home: 
     mocker.patch('ulostfiles.main.get_package_databases', return_value=())
     mocker.patch('ulostfiles.main.get_installed_names')
     find = mocker.patch('ulostfiles.main.find_lost_files', return_value=())
-    result = runner.invoke(main, ('-c', str(home / 'missing.toml'), *args))
+    (config := home / 'config.toml').write_text("ignore = ['.x']\n")
+    result = runner.invoke(main, ('-c', str(config), *args))
     assert result.exit_code == 0
     assert find.call_args.kwargs['default_ignore'] is expected
+
+
+@pytest.mark.parametrize(('config_text', 'args'), [
+    (None, ('--no-default-ignore',)),
+    ('[aliases]\na = ["b"]\n', ('--no-default-ignore',)),
+    ('ignore = []\n', ('--no-default-ignore',)),
+    ("ignore = ['.x']\n", ('--no-default-ignore', '--no-config')),
+])
+def test_main_zero_conditions(runner: CliRunner, mocker: MockerFixture, home: Path,
+                              config_text: str | None, args: tuple[str, ...]) -> None:
+    find = mocker.patch('ulostfiles.main.find_lost_files')
+    config = home / 'config.toml'
+    if config_text is not None:
+        config.write_text(config_text)
+    result = runner.invoke(main, ('-c', str(config), *args))
+    assert result.exit_code == 1
+    assert result.stderr == ('There are zero conditions to work with. The built-in ignore list is '
+                             'disabled and no ignore patterns are configured.\n')
+    find.assert_not_called()
+
+
+def test_main_no_config(runner: CliRunner, mocker: MockerFixture, home: Path) -> None:
+    mocker.patch('ulostfiles.main.get_package_databases', return_value=())
+    mocker.patch('ulostfiles.main.get_installed_names')
+    find = mocker.patch('ulostfiles.main.find_lost_files', return_value=())
+    (config := home / 'config.toml').write_text("ignore = ['.x']\n[aliases]\nmegarc = ['y']\n")
+    result = runner.invoke(main, ('-c', str(config), '--no-config'))
+    assert result.exit_code == 0
+    assert find.call_args.kwargs['ignore'] == ()
+    assert find.call_args.kwargs['aliases'] == DEFAULT_ALIASES
+
+
+def test_main_no_config_malformed(runner: CliRunner, mocker: MockerFixture, home: Path) -> None:
+    mocker.patch('ulostfiles.main.get_package_databases', return_value=())
+    mocker.patch('ulostfiles.main.get_installed_names')
+    find = mocker.patch('ulostfiles.main.find_lost_files', return_value=())
+    (config := home / 'config.toml').write_text('ignore = [\n')
+    result = runner.invoke(main, ('-c', str(config), '--no-config'))
+    assert result.exit_code == 0
+    find.assert_called_once()
