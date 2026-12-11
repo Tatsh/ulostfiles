@@ -9,9 +9,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [unreleased]
 
-## [0.0.1] - 2026-00-00
+## [0.0.1] - 2026-12-11
 
 First release.
 
-[unreleased]: https://github.com/Tatsh/ulostfiles/compare/v0.0.0...HEAD
-[0.0.1]: https://github.com/Tatsh/ulostfiles/releases/tag/v0.0.0
+[unreleased]: https://github.com/Tatsh/ulostfiles/compare/v0.0.1...HEAD
+[0.0.1]: https://github.com/Tatsh/ulostfiles/releases/tag/v0.0.1

@@ -12,11 +12,11 @@ local utils = import 'utils.libjsonnet';
     'xdg',
   ],
   project_name: 'ulostfiles',
-  version: '0.0.0',
+  version: '0.0.1',
   want_main: true,
   want_flatpak: true,
   publishing+: { flathub: 'sh.tat.ulostfiles' },
-  security_policy_supported_versions: { '0.2.x': ':white_check_mark:' },
+  security_policy_supported_versions: { '0.0.x': ':white_check_mark:' },
   docs_conf+: {
     config+: {
       intersphinx_mapping+: {
