@@ -249,6 +249,8 @@ def test_find_lost_files_application_names(home: Path,
     ('.megarc', (), ['.megarc']),
     ('.nuget', ('dotnet-sdk',), []),
     ('.nuget', (), ['.nuget']),
+    ('.project-outfox', ('outfox',), []),
+    ('.project-outfox', (), ['.project-outfox']),
 ])
 def test_find_lost_files_default_aliases(home: Path, name: str, files: tuple[str, ...],
                                          expected: list[str]) -> None:

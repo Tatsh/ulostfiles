@@ -135,6 +135,32 @@ class XDGPlatform(Platform):
 class LinuxPlatform(XDGPlatform):
     """Linux."""
 
+    aliases: ClassVar[Mapping[str, tuple[str, ...]]] = {
+        '*.kate-swp': ('kate',),
+        'bookmarksrunner': ('plasma-workspace',),
+        'kcmfonts': ('plasma-workspace',),
+        'kcminput*': ('plasma-desktop',),
+        'kcookiejar*': ('kio',),
+        'kdebug*': ('kdebugsettings',),
+        'kdeglobals': ('kded5', 'kded6', 'plasmashell'),
+        'kdirselect*': ('kio',),
+        'kglobalshortcuts*': ('kglobalacceld',),
+        'ksplash*': ('ksplashqml',),
+        'ksslcertificatemanager': ('kio',),
+        'ksycoca*': ('kservice',),
+        'kuriikwsfilterrc': ('kio',),
+        'kxkbrc': ('plasma-desktop',),
+        'lo_kde5filepickerrc': ('libreoffice',),
+        'mozilla': ('firefox', 'seamonkey', 'thunderbird'),
+        'org.kde.*': ('plasmashell',),
+        'pki': ('chromium', 'google-chrome', 'nss'),
+        'plasmadiscoverupdates': ('discover',),
+        'plasmasessionrestore*': ('plasma-workspace',),
+        'powermanagementprofilesrc': ('powerdevil',),
+        'project-outfox': ('outfox',),
+        'qtshadercache-*': ('qtbase', 'qtcore'),
+        'startupconfig*': ('plasma-workspace',),
+    }
     mounts = Path('/proc/self/mounts')
     """Mount table."""
     @override

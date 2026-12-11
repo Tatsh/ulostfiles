@@ -131,6 +131,7 @@ def scan(config_path: Path,
                                  get_installed_names(platform, get_package_databases()),
                                  aliases={
                                      **DEFAULT_ALIASES,
+                                     **platform.aliases,
                                      **config.get('aliases', {})
                                  },
                                  cutoff=cutoff,

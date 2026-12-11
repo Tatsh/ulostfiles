@@ -34,6 +34,8 @@ class Platform(ABC):
         Environment variables.
     """
 
+    aliases: ClassVar[Mapping[str, tuple[str, ...]]] = {}
+    """Map of glob patterns to program names for platform-specific entries."""
     standard_entries: ClassVar[Mapping[str, tuple[str, ...]]] = {}
     """
     Map of candidate directory kinds to glob patterns of entries defined by the platform.

@@ -12,6 +12,7 @@ from ulostfiles.platforms import (
     SearchDirs,
     XDGPlatform,
 )
+from ulostfiles.utils import InstalledNames, find_lost_files
 
 
 def test_portage_database(tmp_path: Path) -> None:
@@ -131,6 +132,18 @@ def test_platform_defaults(home: Path) -> None:
     assert platform.has_atime(home)
     assert list(platform.iter_candidates()) == [home / '.foo']
     assert list(platform.iter_application_names()) == []
+    assert platform.aliases == {}
+
+
+def test_platform_without_linux_aliases(home: Path) -> None:
+    for name in ('.mozilla', '.nuget'):
+        (home / name).mkdir()
+    names = InstalledNames(files={
+        'firefox': '/bin/firefox',
+        'dotnet-sdk': '/bin/dotnet'
+    },
+                           programs={})
+    assert [p.name for p, *_ in find_lost_files(_MinimalPlatform(home, {}), names)] == ['.mozilla']
 
 
 def test_xdg_iter_application_names(home: Path, tmp_path_factory: pytest.TempPathFactory) -> None:

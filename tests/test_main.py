@@ -299,7 +299,7 @@ def test_main_no_config(runner: CliRunner, mocker: MockerFixture, home: Path) ->
     result = runner.invoke(main, ('-c', str(config), '--no-config'))
     assert result.exit_code == 0
     assert find.call_args.kwargs['ignore'] == ()
-    assert find.call_args.kwargs['aliases'] == DEFAULT_ALIASES
+    assert find.call_args.kwargs['aliases'] == {**DEFAULT_ALIASES, **LinuxPlatform.aliases}
 
 
 def test_main_no_config_malformed(runner: CliRunner, mocker: MockerFixture, home: Path) -> None:
@@ -310,3 +310,17 @@ def test_main_no_config_malformed(runner: CliRunner, mocker: MockerFixture, home
     result = runner.invoke(main, ('-c', str(config), '--no-config'))
     assert result.exit_code == 0
     find.assert_called_once()
+
+
+def test_main_config_aliases_override_platform(runner: CliRunner, mocker: MockerFixture,
+                                               home: Path) -> None:
+    mocker.patch('ulostfiles.main.get_package_databases', return_value=())
+    mocker.patch('ulostfiles.main.get_installed_names')
+    find = mocker.patch('ulostfiles.main.find_lost_files', return_value=())
+    (config := home / 'config.toml').write_text("[aliases]\nmozilla = ['x']\nnuget = ['y']\n")
+    result = runner.invoke(main, ('-c', str(config)))
+    assert result.exit_code == 0
+    aliases = find.call_args.kwargs['aliases']
+    assert aliases['mozilla'] == ['x']
+    assert aliases['nuget'] == ['y']
+    assert aliases['kdeglobals'] == LinuxPlatform.aliases['kdeglobals']

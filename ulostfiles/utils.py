@@ -32,43 +32,22 @@ __all__ = ('DEFAULT_ALIASES', 'PACKAGE_DATABASES', 'PLATFORMS', 'InstalledNames'
 log = logging.getLogger(__name__)
 
 DEFAULT_ALIASES: dict[str, tuple[str, ...]] = {
-    '*.kate-swp': ('kate',),
-    'bookmarksrunner': ('plasma-workspace',),
-    'kcmfonts': ('plasma-workspace',),
-    'kcminput*': ('plasma-desktop',),
-    'kcookiejar*': ('kio',),
-    'kdebug*': ('kdebugsettings',),
-    'kdeglobals': ('kded5', 'kded6', 'plasmashell'),
-    'kdirselect*': ('kio',),
-    'kglobalshortcuts*': ('kglobalacceld',),
-    'ksplash*': ('ksplashqml',),
-    'ksslcertificatemanager': ('kio',),
-    'ksycoca*': ('kservice',),
-    'kuriikwsfilterrc': ('kio',),
-    'kxkbrc': ('plasma-desktop',),
-    'lo_kde5filepickerrc': ('libreoffice',),
     'megarc': ('megatools',),
-    'mozilla': ('firefox', 'seamonkey', 'thunderbird'),
     'net': ('dotnet',),
     'nuget': ('dotnet-sdk',),
-    'org.kde.*': ('plasmashell',),
     'pgpass': ('postgresql',),
-    'pki': ('chromium', 'google-chrome', 'nss'),
-    'plasmadiscoverupdates': ('discover',),
-    'plasmasessionrestore*': ('plasma-workspace',),
-    'powermanagementprofilesrc': ('powerdevil',),
     'powershell': ('pwsh',),
     'pypoetry': ('poetry',),
     'qrenderdoc*': ('renderdoc',),
     'qtproject*': ('qtbase', 'qtcore'),
-    'qtshadercache-*': ('qtbase', 'qtcore'),
-    'startupconfig*': ('plasma-workspace',),
     'zcompdump*': ('zsh',),
 }
 """
 Map of glob patterns to programs that use matching entries where the names do not match.
 
 Patterns are matched against the lower-case entry name without a leading dot.
+The aliases apply on every platform and are combined with
+:py:attr:`~ulostfiles.platforms.base.Platform.aliases`.
 
 :meta hide-value:
 """
@@ -424,7 +403,8 @@ def find_lost_files(platform: Platform,
         Installed name keys from :py:func:`get_installed_names`.
     aliases : Mapping[str, Iterable[str]] | None
         Map of glob patterns to program names that use matching entries. Defaults to
-        :py:data:`DEFAULT_ALIASES`.
+        :py:data:`DEFAULT_ALIASES` combined with
+        :py:attr:`~ulostfiles.platforms.base.Platform.aliases`.
     ignore : Iterable[str]
         Glob patterns of paths to skip. A pattern starting with ``~/`` or an absolute pattern
         matches the absolute path, with ``~`` standing for the home directory. Other patterns match
@@ -442,7 +422,9 @@ def find_lost_files(platform: Platform,
         Entry and the reason it is reported.
     """
     home = platform.home
-    aliases = {k.lower(): v for k, v in (DEFAULT_ALIASES if aliases is None else aliases).items()}
+    if aliases is None:
+        aliases = {**DEFAULT_ALIASES, **platform.aliases}
+    aliases = {k.lower(): v for k, v in aliases.items()}
     ignore = tuple(f'{home.as_posix()}{p[1:]}' if p.startswith('~/') else p for p in ignore)
     if cutoff is not None:
         cutoff_text = cutoff.isoformat(sep=' ', timespec='minutes')
