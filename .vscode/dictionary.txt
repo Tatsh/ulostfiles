@@ -111,6 +111,7 @@ monkeypatch
 myproject
 mypy
 namedtuples
+nmegarc
 noatime
 noldapp
 noone
