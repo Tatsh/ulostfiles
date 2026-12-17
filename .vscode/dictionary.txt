@@ -2,6 +2,8 @@ anchore
 appdir
 appimage
 appinfo
+archflags
+archs
 asyncio
 autodoc
 autofs
@@ -20,6 +22,7 @@ commitizen
 conftest
 coveragerc
 coverallsapp
+cpython
 ctypes
 cutoff
 dashcam
@@ -28,6 +31,7 @@ datatable
 datatables
 dbus
 debugpy
+delocate
 dmrc
 docstrings
 doctree
@@ -40,6 +44,7 @@ esac
 esbenp
 esbonio
 excinfo
+extractall
 filepickerrc
 filevers
 firejail
@@ -51,6 +56,8 @@ globaltoc
 gnuradio
 gtkrc
 handoff
+hashlib
+hexdigest
 hoverxref
 htmlcov
 intersphinx
@@ -92,6 +99,7 @@ kxmlgui
 lastexitcode
 launchable
 lextudio
+libcrypto
 libera
 libexec
 libjsonnet
@@ -99,6 +107,7 @@ libkunitconversion
 librsvg
 libsonnet
 linters
+lipo
 lostfiles
 manylinux
 megarc
@@ -165,6 +174,7 @@ renderdoc
 ripgreprc
 rstcheck
 rsvg
+rustup
 sbclaude
 schemafile
 sdist
@@ -173,11 +183,13 @@ setattr
 shellcheck
 shellformat
 shopt
+shutil
 signtool
 snapcore
 snapcraft
 soupsieve
 sphinxcontrib
+splitlines
 startupconfig
 staterc
 statusline
@@ -198,6 +210,9 @@ udvare
 ulostfiles
 undraft
 undrafted
+urllib
+urlopen
+urlretrieve
 vendored
 venv
 vers
