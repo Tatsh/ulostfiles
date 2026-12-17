@@ -119,6 +119,7 @@ modindex
 monkeypatch
 myproject
 mypy
+mypyc
 namedtuples
 nmegarc
 noatime
