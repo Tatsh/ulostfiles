@@ -59,7 +59,7 @@ class Platform(ABC):
             Map of kinds to directories.
         """
 
-    def excluded_paths(self) -> frozenset[Path]:  # ruff: ignore[no-self-use]
+    def excluded_paths(self) -> frozenset[Path]:  # ruff: ignore[unused-self]
         """
         Get paths that are never candidates, such as the user's documents directory.
 
@@ -70,7 +70,7 @@ class Platform(ABC):
         """
         return frozenset()
 
-    def has_atime(self, path: Path) -> bool:  # ruff: ignore[no-self-use, unused-method-argument]
+    def has_atime(self, path: Path) -> bool:  # ruff: ignore[unused-self, unused-method-parameter]
         """
         Check if the file system of a path records access times.
 
@@ -86,7 +86,7 @@ class Platform(ABC):
         """
         return True
 
-    def iter_application_names(self) -> Iterator[tuple[str, str]]:  # ruff: ignore[no-self-use]
+    def iter_application_names(self) -> Iterator[tuple[str, str]]:  # ruff: ignore[unused-self]
         """
         Iterate display names of installed applications.
 

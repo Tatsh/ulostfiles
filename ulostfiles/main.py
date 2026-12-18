@@ -108,7 +108,7 @@ def scan(config_path: Path,
          no_default_ignore: bool = False,
          reasons: bool = False,
          sort_: bool = False) -> None:
-    """List files in your home directory that are unlikely to be used any more."""  # ruff: ignore[docstring-missing-exception]
+    """List files in your home directory that are unlikely to be used any more."""  # ruff: ignore[undocumented-raised-exception]
     setup_logging(debug=debug, loggers={'ulostfiles': {}})
     config: Config = {} if no_config else load_config(config_path)
     if no_default_ignore and not config.get('ignore'):
