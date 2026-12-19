@@ -236,6 +236,11 @@ class MacOSPlatform(XDGPlatform):
         return Path('/Applications'), self.home / 'Applications'
 
     @override
+    def excluded_paths(self) -> frozenset[Path]:
+        return frozenset(self.home / name for name in ('Desktop', 'Documents', 'Downloads',
+                                                       'Movies', 'Music', 'Pictures', 'Public'))
+
+    @override
     def iter_application_names(self) -> Iterator[tuple[str, str]]:
         """
         Iterate the names of application bundles and the names in their ``Info.plist`` files.

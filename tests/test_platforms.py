@@ -154,6 +154,7 @@ def test_macos_candidate_dirs_as_root() -> None:
     assert dirs['application-support'] == root_home / 'Library/Application Support'
     assert dirs['config'] == root_home / '.config'
     assert all(d.is_relative_to(root_home) for d in dirs.values())
+    assert root_home / 'Movies' in MacOSPlatform(root_home, {}).excluded_paths()
 
 
 def test_macos_iter_candidates(home: Path) -> None:
