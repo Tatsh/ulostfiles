@@ -5,7 +5,7 @@ from typing import Literal, TypeAlias, TypedDict
 
 __all__ = ('Config', 'Reason')
 
-Reason: TypeAlias = Literal['broken-link', 'not-installed', 'stale']
+Reason: TypeAlias = Literal['broken-link', 'missing-program', 'not-installed', 'obsolete', 'stale']
 """Reason an entry is reported."""
 
 

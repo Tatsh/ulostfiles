@@ -28,12 +28,13 @@ def test_main(runner: CliRunner, mocker: MockerFixture, home: Path) -> None:
     (home / '.oldapp').mkdir()
     (config :=
      home / 'config.toml').write_text("ignore = ['config.toml']\n[aliases]\noldapp = ['sh']\n")
+    mocker.patch('sys.platform', 'linux')
     mocker.patch('ulostfiles.main.get_package_databases', return_value=())
     mocker.patch.object(LinuxPlatform, 'has_atime', return_value=False)
     mocker.patch('ulostfiles.main.get_installed_names', return_value=InstalledNames({}, {}))
     result = runner.invoke(main, ('-r', '-c', str(config)))
     assert result.exit_code == 0
-    assert result.stdout == f'not-installed\t{home / ".oldapp"}\n'
+    assert result.stdout == f'not-installed  \t{home / ".oldapp"}\n'
     assert 'Access times are disabled' in result.stderr
     mocker.patch('ulostfiles.main.get_installed_names',
                  return_value=InstalledNames({'sh': '/bin/sh'}, {'sh': '/bin/sh'}))
@@ -60,6 +61,7 @@ def test_main_unsupported_platform(runner: CliRunner, mocker: MockerFixture) -> 
 def test_main_cutoff(runner: CliRunner, mocker: MockerFixture, home: Path, *, args: tuple[str, ...],
                      has_atime: bool, expected: datetime | timedelta | None) -> None:
     mocker.patch('ulostfiles.main.get_package_databases', return_value=())
+    mocker.patch('sys.platform', 'linux')
     mocker.patch('ulostfiles.main.get_installed_names')
     mocker.patch.object(LinuxPlatform, 'has_atime', return_value=has_atime)
     find = mocker.patch('ulostfiles.main.find_lost_files', return_value=())
@@ -84,13 +86,16 @@ def test_main_reasons_aligned(runner: CliRunner, mocker: MockerFixture, home: Pa
     mocker.patch('ulostfiles.main.find_lost_files',
                  return_value=(LostFile(home / '.qt', 'stale',
                                         'd'), LostFile(home / '.qttest', 'not-installed', 'd'),
-                               LostFile(home / 'media', 'broken-link', 'd')))
+                               LostFile(home / 'media', 'broken-link',
+                                        'd'), LostFile(home / 'agent.plist', 'missing-program',
+                                                       'd')))
     result = runner.invoke(main, ('-r', '-c', str(home / 'missing.toml')))
     assert result.exit_code == 0
     assert result.stdout.splitlines() == [
-        f'stale        \t{home}/.qt',
-        f'not-installed\t{home}/.qttest',
-        f'broken-link  \t{home}/media',
+        f'stale          \t{home}/.qt',
+        f'not-installed  \t{home}/.qttest',
+        f'broken-link    \t{home}/media',
+        f'missing-program\t{home}/agent.plist',
     ]
 
 
@@ -292,6 +297,7 @@ def test_main_zero_conditions(runner: CliRunner, mocker: MockerFixture, home: Pa
 
 
 def test_main_no_config(runner: CliRunner, mocker: MockerFixture, home: Path) -> None:
+    mocker.patch('sys.platform', 'linux')
     mocker.patch('ulostfiles.main.get_package_databases', return_value=())
     mocker.patch('ulostfiles.main.get_installed_names')
     find = mocker.patch('ulostfiles.main.find_lost_files', return_value=())
@@ -314,6 +320,7 @@ def test_main_no_config_malformed(runner: CliRunner, mocker: MockerFixture, home
 
 def test_main_config_aliases_override_platform(runner: CliRunner, mocker: MockerFixture,
                                                home: Path) -> None:
+    mocker.patch('sys.platform', 'linux')
     mocker.patch('ulostfiles.main.get_package_databases', return_value=())
     mocker.patch('ulostfiles.main.get_installed_names')
     find = mocker.patch('ulostfiles.main.find_lost_files', return_value=())

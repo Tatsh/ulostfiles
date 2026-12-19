@@ -59,6 +59,26 @@ class Platform(ABC):
             Map of kinds to directories.
         """
 
+    # ruff: ignore[unused-self, unused-method-parameter]
+    def domain(self, path: Path) -> str | None:
+        """
+        Get the vendor domain that identifies the owner of an entry.
+
+        An entry with a domain belongs to an installed application when
+        :py:meth:`iter_domains` yields the domain.
+
+        Parameters
+        ----------
+        path : Path
+            Candidate entry.
+
+        Returns
+        -------
+        str | None
+            The domain, or ``None`` if the entry is not named after one.
+        """
+        return None
+
     def excluded_paths(self) -> frozenset[Path]:  # ruff: ignore[unused-self]
         """
         Get paths that are never candidates, such as the user's documents directory.
@@ -100,6 +120,17 @@ class Platform(ABC):
         """
         yield from ()
 
+    def iter_domains(self) -> Iterator[tuple[str, str]]:  # ruff: ignore[unused-self]
+        """
+        Iterate the vendor domains of installed applications.
+
+        Yields
+        ------
+        tuple[str, str]
+            Domain and its source, such as an application bundle path.
+        """
+        yield from ()
+
     @abstractmethod
     def installed_name(self, path: str) -> str | None:
         """
@@ -136,7 +167,8 @@ class Platform(ABC):
         ----------
         default_ignore : bool
             Skip :py:attr:`standard_entries` and :py:meth:`excluded_paths`. Candidate
-            directories and their parents are always skipped.
+            directories and their parents are always skipped. A standard entry is a candidate when
+            :py:meth:`obsolete` returns a reason.
 
         Yields
         ------
@@ -151,8 +183,44 @@ class Platform(ABC):
             patterns = self.standard_entries.get(kind, ()) if default_ignore else ()
             with contextlib.suppress(OSError):
                 for entry in sorted(directory.iterdir()):
-                    if entry not in skip and not any(fnmatch(entry.name, p) for p in patterns):
+                    if entry not in skip and (not any(fnmatch(entry.name, p)
+                                                      for p in patterns) or self.obsolete(entry)):
                         yield entry
+
+    # ruff: ignore[unused-self, unused-method-parameter]
+    def missing_program(self, path: Path) -> str | None:
+        """
+        Get the program that an entry such as a login item runs if the program does not exist.
+
+        Parameters
+        ----------
+        path : Path
+            Candidate entry.
+
+        Returns
+        -------
+        str | None
+            The missing program, or ``None`` if the entry does not run a program or the program
+            exists.
+        """
+        return None
+
+    # ruff: ignore[unused-self, unused-method-parameter]
+    def obsolete(self, path: Path) -> str | None:
+        """
+        Get why an entry of a removed system component is obsolete.
+
+        Parameters
+        ----------
+        path : Path
+            Candidate entry.
+
+        Returns
+        -------
+        str | None
+            A sentence explaining the reason, or ``None`` if the entry is not obsolete.
+        """
+        return None
 
     @abstractmethod
     def search_dirs(self) -> SearchDirs:

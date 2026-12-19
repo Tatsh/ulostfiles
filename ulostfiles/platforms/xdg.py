@@ -34,7 +34,8 @@ class XDGPlatform(Platform):
     """
     Platform with XDG base and user directories and an FHS-like file system layout.
 
-    BSD systems can subclass this with their own :py:meth:`has_atime`.
+    This platform is supported on every system as a fallback. Applications on any system may use
+    the XDG base directories. Other platforms subclass :py:class:`XDGPlatform`.
     """
 
     standard_entries: ClassVar[Mapping[str, tuple[str, ...]]] = {
@@ -53,13 +54,21 @@ class XDGPlatform(Platform):
     """Directories whose entries are installed files, in addition to the XDG system directories."""
     @override
     def candidate_dirs(self) -> dict[str, Path]:
+        """
+        Get the XDG base directories, the Flatpak application directory, and the home directory.
+
+        Returns
+        -------
+        dict[str, Path]
+            Map of kinds to directories.
+        """
         return {
-            'cache': platformdirs.user_cache_path(),
-            'config': platformdirs.user_config_path(),
-            'data': platformdirs.user_data_path(),
+            'cache': self.xdg_home('XDG_CACHE_HOME', '.cache'),
+            'config': self.xdg_home('XDG_CONFIG_HOME', '.config'),
+            'data': self.xdg_home('XDG_DATA_HOME', '.local/share'),
             'flatpak': self.home / '.var' / 'app',
             'home': self.home,
-            'state': platformdirs.user_state_path()
+            'state': self.xdg_home('XDG_STATE_HOME', '.local/state')
         }
 
     @override
@@ -102,7 +111,7 @@ class XDGPlatform(Platform):
         tuple[str, str]
             Value and the path of the desktop entry file.
         """
-        for directory in (*self.data_dirs(), platformdirs.user_data_path()):
+        for directory in (*self.data_dirs(), self.xdg_home('XDG_DATA_HOME', '.local/share')):
             for desktop in sorted((directory / 'applications').glob('*.desktop')):
                 in_entry = False
                 with contextlib.suppress(OSError):
@@ -119,7 +128,7 @@ class XDGPlatform(Platform):
     @override
     @classmethod
     def is_supported(cls) -> bool:
-        return False
+        return True
 
     @override
     def search_dirs(self) -> SearchDirs:
@@ -129,7 +138,29 @@ class XDGPlatform(Platform):
                      if p), *self.data_dirs(), *(Path(p) for p in self.system_dirs)),
             programs=(*(Path(p) for p in self.environ.get('PATH', '').split(os.pathsep) if p),
                       Path('/var/lib/flatpak/app'),
-                      platformdirs.user_data_path() / 'flatpak' / 'app'))
+                      self.xdg_home('XDG_DATA_HOME', '.local/share') / 'flatpak' / 'app'))
+
+    def xdg_home(self, variable: str, default: str) -> Path:
+        """
+        Get a user XDG base directory.
+
+        Parameters
+        ----------
+        variable : str
+            Environment variable such as ``XDG_CONFIG_HOME``.
+        default : str
+            Path relative to the home directory used when the variable is unset, empty, or
+            relative.
+
+        Returns
+        -------
+        Path
+            The value of the variable if it is an absolute path, otherwise ``default`` under the
+            home directory.
+        """
+        if (value := self.environ.get(variable)) and (path := Path(value)).is_absolute():
+            return path
+        return self.home / default
 
 
 class LinuxPlatform(XDGPlatform):

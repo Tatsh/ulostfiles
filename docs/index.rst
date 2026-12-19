@@ -23,6 +23,9 @@ Commands
    .. automodule:: ulostfiles.platforms.xdg
       :members:
 
+   .. automodule:: ulostfiles.platforms.macos
+      :members:
+
    .. automodule:: ulostfiles.platforms.portage
       :members:
 

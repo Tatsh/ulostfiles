@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from fnmatch import fnmatch
 from pathlib import Path, PurePath
+from types import MappingProxyType
 from typing import TYPE_CHECKING, NamedTuple, cast
 import contextlib
 import logging
@@ -13,7 +14,7 @@ import tomllib
 
 import tomlkit
 
-from .platforms import LinuxPlatform, PortageDatabase
+from .platforms import LinuxPlatform, MacOSPlatform, PortageDatabase, XDGPlatform
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator, Mapping
@@ -57,7 +58,7 @@ Package database classes. Each is constructed with defaults and used if availabl
 
 :meta hide-value:
 """
-PLATFORMS: tuple[type[Platform], ...] = (LinuxPlatform,)
+PLATFORMS: tuple[type[Platform], ...] = (LinuxPlatform, MacOSPlatform, XDGPlatform)
 """
 Platform classes in order of preference.
 
@@ -70,9 +71,14 @@ _GENERIC_KEYS = frozenset({
 })
 _KDE_SUFFIX_RE = re.compile(r'(?:\.notifyrc|staterc|rc)$')
 _LIB_PREFIX_MIN_LENGTH = 6
+_MACOS_PREFIX_RE = re.compile(r'^(?:[0-9A-Z]{10}\.)?(?:groups?\.)?')
+_MACOS_SUFFIX_RE = re.compile(r'\.(?:binarycookies|plist|savedstate)$')
 _MIN_PREFIX = 3
 _REVERSE_DNS_MIN_DOTS = 2
-_REVERSE_DNS_ROOTS = frozenset({'app', 'com', 'de', 'dev', 'io', 'net', 'org'})
+_REVERSE_DNS_ROOTS = frozenset({
+    'app', 'ch', 'co', 'com', 'de', 'dev', 'eu', 'fr', 'io', 'jp', 'me', 'net', 'nl', 'org', 'ru',
+    'sh', 'uk', 'us'
+})
 _SPLIT_RE = re.compile(r'[^a-z0-9]+')
 
 
@@ -94,6 +100,13 @@ class InstalledNames(NamedTuple):
     Map of lower-case names of installed programs and packages to their source.
 
     Names are included with and without trailing digits. These may match the start of a name.
+    """
+    domains: Mapping[str, str] = MappingProxyType({})
+    """
+    Map of vendor domains of installed applications to their source.
+
+    An entry whose :py:meth:`~ulostfiles.platforms.Platform.domain` is a key belongs to an
+    installed application.
     """
 
 
@@ -120,18 +133,26 @@ def match_keys(name: str) -> set[str]:
     Returns
     -------
     set[str]
-        Lower-case keys. These are the name without a leading dot, its first token, the first token
-        without trailing digits or a ``lib`` prefix, the name without a KDE ``rc`` or ``staterc``
-        suffix, and the last token of a reverse-DNS name.
+        Lower-case keys: the name without a leading dot and the name without a KDE ``rc`` or
+        ``staterc`` suffix. A reverse-DNS name adds its last token and every prefix of three or
+        more components. Any other name adds its first token and the first token without trailing
+        digits or a ``lib`` prefix. A macOS team identifier or ``group.`` or ``groups.`` prefix and
+        a ``.binarycookies``, ``.plist``, or ``.savedState`` suffix are removed before the other
+        keys are derived.
     """
-    name = name.lower().lstrip('.')
-    keys = {name, _KDE_SUFFIX_RE.sub('', name)}
-    if tokens := [t for t in _SPLIT_RE.split(name) if t]:
-        keys.update((tokens[0], tokens[0].rstrip(string.digits)))
-        if tokens[0].startswith('lib') and len(tokens[0]) > _LIB_PREFIX_MIN_LENGTH:
-            keys.add(tokens[0][3:])
-        if tokens[0] in _REVERSE_DNS_ROOTS and name.count('.') >= _REVERSE_DNS_MIN_DOTS:
-            keys.add(tokens[-1])
+    keys = {name.lower().lstrip('.')}
+    name = _MACOS_SUFFIX_RE.sub('', _MACOS_PREFIX_RE.sub('', name).lower().lstrip('.'))
+    keys.update((name, _KDE_SUFFIX_RE.sub('', name)))
+    match [t for t in _SPLIT_RE.split(name) if t]:
+        case [first, *_, last] if (first in _REVERSE_DNS_ROOTS
+                                   and name.count('.') >= _REVERSE_DNS_MIN_DOTS):
+            components = name.split('.')
+            keys.update((last, *('.'.join(components[:i])
+                                 for i in range(_REVERSE_DNS_MIN_DOTS + 1, len(components)))))
+        case [first, *_]:
+            keys.update((first, first.rstrip(string.digits)))
+            if first.startswith('lib') and len(first) > _LIB_PREFIX_MIN_LENGTH:
+                keys.add(first[3:])
     return {k for k in keys if len(k) > 1 and k not in _GENERIC_KEYS}
 
 
@@ -197,7 +218,8 @@ def get_installed_names(platform: Platform, databases: Iterable[PackageDatabase]
     Returns
     -------
     InstalledNames
-        Keys as produced by :py:func:`match_keys`.
+        Keys as produced by :py:func:`match_keys` and domains from
+        :py:meth:`~ulostfiles.platforms.Platform.iter_domains`.
     """
     dirs = platform.search_dirs()
     databases = tuple(databases)
@@ -212,16 +234,18 @@ def get_installed_names(platform: Platform, databases: Iterable[PackageDatabase]
         for name, source in platform.iter_application_names()
         for key in (name.lower(), name.lower().replace(' ', ''))
     }
-    log.debug('Collected %d program names, %d file names, and %d application names.', len(programs),
-              len(files), len(applications))
-    return InstalledNames(files={
-        **{
-            k: source
-            for name, source in (*files.items(), *programs.items())
-            for k in match_keys(name)
-        },
-        **applications
-    },
+    domains = dict(platform.iter_domains())
+    log.debug('Collected %d program names, %d file names, %d application names, and %d domains.',
+              len(programs), len(files), len(applications), len(domains))
+    return InstalledNames(domains=domains,
+                          files={
+                              **{
+                                  k: source
+                                  for name, source in (*files.items(), *programs.items())
+                                  for k in match_keys(name)
+                              },
+                              **applications
+                          },
                           programs={
                               n: source
                               for name, source in programs.items()
@@ -229,8 +253,10 @@ def get_installed_names(platform: Platform, databases: Iterable[PackageDatabase]
                           })
 
 
-def _find_owner(path: Path, names: InstalledNames, aliases: Mapping[str,
-                                                                    Iterable[str]]) -> str | None:
+def _find_owner(path: Path, names: InstalledNames, aliases: Mapping[str, Iterable[str]],
+                domain: str | None) -> str | None:
+    if domain is not None and (source := names.domains.get(domain)):
+        return f'domain `{domain}` belongs to `{source}`'
     name = path.name.lower().lstrip('.')
     for pattern, programs in aliases.items():
         if fnmatch(name, pattern):
@@ -437,7 +463,11 @@ def find_lost_files(platform: Platform,
             log.debug('Ignoring `%s`. It matches ignore pattern `%s`.', path, pattern)
         elif path.is_symlink() and not path.exists():
             yield _report(path, 'broken-link', f'Symbolic link to missing `{path.readlink()}`.')
-        elif (owner := _find_owner(path, names, aliases)) is None:
+        elif program := platform.missing_program(path):
+            yield _report(path, 'missing-program', f'Runs missing program `{program}`.')
+        elif detail := platform.obsolete(path):
+            yield _report(path, 'obsolete', detail)
+        elif (owner := _find_owner(path, names, aliases, platform.domain(path))) is None:
             keys = ', '.join(f'`{k}`' for k in sorted(match_keys(path.name))) or '(none)'
             yield _report(path, 'not-installed', f'No installed name matches keys {keys}.')
         elif cutoff is None:

@@ -5,13 +5,21 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 import logging
 import os
+import plistlib
 import time
 
 import pytest
 
-from ulostfiles.platforms import LinuxPlatform, PortageDatabase
+from ulostfiles.platforms import (
+    LinuxPlatform,
+    MacOSPlatform,
+    PortageDatabase,
+    SearchDirs,
+    XDGPlatform,
+)
 from ulostfiles.utils import (
     InstalledNames,
+    LostFile,
     UnsupportedPlatform,
     find_lost_files,
     get_installed_names,
@@ -25,6 +33,8 @@ from ulostfiles.utils import (
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
+
+    from pytest_mock import MockerFixture
 
 OLD = time.time() - 1000 * 86400
 
@@ -49,6 +59,15 @@ def _names(files: Iterable[str] = (), programs: Iterable[str] = ()) -> Installed
     ('libkunitconversion', {'libkunitconversion', 'kunitconversion'}),
     ('python3.13', {'python3.13', 'python3', 'python'}),
     ('org.mozilla.firefox', {'org.mozilla.firefox', 'firefox'}),
+    ('com.DanielStorm.Fanny.plist',
+     {'com.danielstorm.fanny.plist', 'com.danielstorm.fanny', 'fanny'}),
+    ('6N38VWS5BX.ru.keepcoder.Telegram.TelegramShare', {
+        '6n38vws5bx.ru.keepcoder.telegram.telegramshare', 'ru.keepcoder.telegram.telegramshare',
+        'ru.keepcoder.telegram', 'telegramshare'
+    }),
+    ('group.com.apple.notes', {'group.com.apple.notes', 'com.apple.notes', 'notes'}),
+    ('sh.tat.Grive.plist', {'sh.tat.grive.plist', 'sh.tat.grive', 'grive'}),
+    ('Foo.savedState', {'foo.savedstate', 'foo'}),
     ('lib', set()),
     ('src', set()),
     ('.-_', {'-_'}),
@@ -75,7 +94,11 @@ def test_simplify_pattern(pattern: str, expected: str) -> None:
 def test_get_platform(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr('sys.platform', 'linux')
     assert isinstance(get_platform(home), LinuxPlatform)
+    monkeypatch.setattr('sys.platform', 'darwin')
+    assert isinstance(get_platform(home), MacOSPlatform)
     monkeypatch.setattr('sys.platform', 'haiku1')
+    assert type(get_platform(home)) is XDGPlatform
+    monkeypatch.setattr('ulostfiles.utils.PLATFORMS', ())
     with pytest.raises(UnsupportedPlatform):
         get_platform(home)
 
@@ -161,6 +184,65 @@ def test_find_lost_files(home: Path) -> None:
                   ('.steam', 'not-installed')]
     assert [p.name for p, *_ in find_lost_files(platform, names, aliases={}, ignore=('.ignored',))
             ] == ['.dangling', '.gnuradio', '.mozilla', '.oldapp', '.steam']
+
+
+def test_find_lost_files_missing_program(home: Path) -> None:
+    (agents := home / 'Library' / 'LaunchAgents').mkdir(parents=True)
+    (agents / 'sh.tat.grive.plist').write_bytes(
+        plistlib.dumps({'ProgramArguments': [str(home / 'missing'), '-x']}))
+    assert list(find_lost_files(MacOSPlatform(home, {}), _names(files=('grive',)))) == [
+        LostFile(agents / 'sh.tat.grive.plist', 'missing-program',
+                 f'Runs missing program `{home / "missing"}`.')
+    ]
+
+
+def test_find_lost_files_domains_and_obsolete(home: Path) -> None:
+    (prefs := home / 'Library' / 'Preferences').mkdir(parents=True)
+    for name in ('com.apple.iTunes.plist', 'org.quassel-irc.quasselclient.plist',
+                 'com.yujitach.MenuMeters.plist'):
+        (prefs / name).touch()
+    platform = MacOSPlatform(home, {})
+    platform.release = (13, 6)
+    names = InstalledNames(domains={'org.quassel-irc': '/Applications/Quassel Client.app'},
+                           files={},
+                           programs={})
+    assert [(p.name, r, d) for p, r, d in find_lost_files(platform, names)] == [
+        ('com.apple.iTunes.plist', 'obsolete',
+         'macOS 10.14 was the last release to use the entry. This system runs macOS 13.6.'),
+        ('com.yujitach.MenuMeters.plist', 'not-installed',
+         ('No installed name matches keys `com.yujitach.menumeters`, '
+          '`com.yujitach.menumeters.plist`, `menumeters`.')),
+    ]
+
+
+def test_find_lost_files_domain_stale(home: Path) -> None:
+    (prefs := home / 'Library' / 'Preferences').mkdir(parents=True)
+    (plist := prefs / 'org.x.App.plist').touch()
+    _make_old(plist)
+    cutoff = datetime.now(UTC) - timedelta(days=30)
+    names = InstalledNames(domains={'org.x': '/X.app'}, files={}, programs={})
+    assert list(find_lost_files(MacOSPlatform(home, {}), names, cutoff=cutoff)) == [
+        LostFile(plist, 'stale', ('Domain `org.x` belongs to `/X.app`, but nothing in it was '
+                                  'accessed or modified since '
+                                  f'{cutoff.isoformat(sep=" ", timespec="minutes")}.'))
+    ]
+
+
+def test_find_lost_files_ignore_before_macos_reasons(home: Path) -> None:
+    (agents := home / 'Library' / 'LaunchAgents').mkdir(parents=True)
+    (agents / 'a.plist').write_bytes(plistlib.dumps({'Program': '/missing/a'}))
+    (prefs := home / 'Library' / 'Preferences').mkdir(parents=True)
+    (prefs / 'com.apple.iTunes.plist').touch()
+    platform = MacOSPlatform(home, {})
+    platform.release = (13,)
+    assert list(find_lost_files(platform, _names(), ignore=('Library/*',))) == []
+
+
+def test_get_installed_names_domains(home: Path, mocker: MockerFixture) -> None:
+    mocker.patch.object(MacOSPlatform, 'iter_domains', return_value=iter([('org.x', '/X.app')]))
+    mocker.patch.object(MacOSPlatform, 'search_dirs', return_value=SearchDirs((), ()))
+    mocker.patch.object(MacOSPlatform, 'iter_application_names', return_value=iter(()))
+    assert get_installed_names(MacOSPlatform(home, {}), ()).domains == {'org.x': '/X.app'}
 
 
 @pytest.mark.parametrize(('pattern', 'expected'), [
