@@ -21,7 +21,7 @@ parts:
     python-packages:
       - '.'
     source: 'https://github.com/Tatsh/ulostfiles.git'
-    source-tag: 'v0.0.1'
+    source-tag: 'v0.1.0'
     stage-packages: []
 platforms:
   amd64:
@@ -31,5 +31,5 @@ platforms:
 source-code: 'https://github.com/Tatsh/ulostfiles'
 summary: 'Find files in your home directory that are unlikely to be used any-more.'
 title: 'ulostfiles'
-version: '0.0.1'
+version: '0.1.0'
 website: 'https://tatsh.github.io/ulostfiles/'

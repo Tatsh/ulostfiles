@@ -9,13 +9,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [unreleased]
 
+## [0.1.0] - 2026-12-19
+
 ### Added
 
 - macOS support. Entries of `~/Library` directories (`Application Scripts`, `Application Support`,
   `Caches`, `Containers`, `Cookies`, `Group Containers`, `HTTPStorages`, `LaunchAgents`, `Logs`,
   `Preferences`, `Saved Application State`, and `WebKit`) are candidates. Application bundles,
-  their helpers, Homebrew, and MacPorts identify installed software. The `~/Library` directories
-  of the scanning user are scanned, including when running as root.
+  their helpers, Homebrew, and MacPorts identify installed software. `~/Library` directories of
+  the scanning user are scanned, including when ulostfiles runs as root.
 - `missing-program` reason for a launch agent whose program does not exist.
 - macOS vendor domain whitelist. Bundle identifiers of applications in `/Applications` and
   `~/Applications` (helpers included, frameworks excluded) mark entries of `~/Library/Containers`
@@ -27,8 +29,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- XDG base directories are scanned on every operating system and come from the `XDG_*_HOME`
-  variables or the home directory. Systems without a dedicated platform use the XDG platform.
+- XDG base directories are scanned on every operating system and come from `XDG_*_HOME` variables
+  or the home directory. Systems without a dedicated platform use the XDG platform.
 - Match keys ignore a macOS team identifier or `group.` prefix and a `.binarycookies`, `.plist`, or
   `.savedState` suffix. Reverse-DNS names also match every prefix of three or more components.
 
@@ -36,5 +38,6 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 First release.
 
-[unreleased]: https://github.com/Tatsh/ulostfiles/compare/v0.0.1...HEAD
+[unreleased]: https://github.com/Tatsh/ulostfiles/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/Tatsh/ulostfiles/compare/v0.0.1...v0.1.0
 [0.0.1]: https://github.com/Tatsh/ulostfiles/releases/tag/v0.0.1
